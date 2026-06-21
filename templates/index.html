@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Petanque Overlay</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #1a1a2e; color: #eee; min-height: 100vh; }
+  .app { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.5rem; margin-bottom: 4px; color: #a8d8ea; }
+  .subtitle { color: #888; font-size: 0.85rem; margin-bottom: 28px; }
+
+  .stepper { display: flex; gap: 0; margin-bottom: 32px; }
+  .step { flex: 1; padding: 10px 6px; text-align: center; font-size: 0.75rem; color: #555;
+          border-bottom: 3px solid #333; cursor: default; transition: all .2s; }
+  .step.active { color: #a8d8ea; border-color: #a8d8ea; font-weight: 600; }
+  .step.done { color: #4caf50; border-color: #4caf50; }
+
+  .panel { background: #16213e; border-radius: 12px; padding: 24px; margin-bottom: 20px; }
+  .panel h2 { font-size: 1rem; margin-bottom: 16px; color: #a8d8ea; }
+
+  input[type="file"], input[type="number"], select {
+    background: #0f3460; border: 1px solid #334; color: #eee;
+    border-radius: 6px; padding: 8px 12px; font-size: 0.9rem; width: 100%; }
+  input[type="number"] { width: 100px; }
+
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  label { font-size: 0.85rem; color: #aaa; min-width: 120px; }
+
+  button { background: #0f3460; color: #a8d8ea; border: 1px solid #a8d8ea;
+           border-radius: 8px; padding: 9px 20px; font-size: 0.9rem; cursor: pointer;
+           transition: background .2s; }
+  button:hover:not(:disabled) { background: #1a4a7a; }
+  button:disabled { opacity: 0.4; cursor: default; }
+  button.primary { background: #a8d8ea; color: #16213e; font-weight: 700; border-color: #a8d8ea; }
+  button.primary:hover:not(:disabled) { background: #c8eefa; }
+  button.danger { border-color: #ef5350; color: #ef5350; }
+
+  .canvas-wrap { position: relative; display: inline-block; max-width: 100%; }
+  canvas { border-radius: 8px; cursor: crosshair; max-width: 100%; display: block; }
+  .canvas-wrap .hint { font-size: 0.78rem; color: #888; margin-top: 6px; }
+
+  .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; margin-top: 12px; }
+  .ball-card { background: #0f3460; border-radius: 8px; padding: 12px; text-align: center; border: 2px solid #334; }
+  .ball-card .ball-id { font-size: 0.8rem; color: #aaa; margin-bottom: 8px; }
+  .ball-card .team-btns { display: flex; gap: 6px; justify-content: center; }
+  .ball-card .team-btns button { padding: 5px 12px; font-size: 0.8rem; border-radius: 6px; }
+  .ball-card .team-btns button.sel-red  { background: #eb3b5a; color: #fff; border-color: #eb3b5a; }
+  .ball-card .team-btns button.sel-blue { background: #2d98da; color: #fff; border-color: #2d98da; }
+
+  .progress-bar { background: #0f3460; border-radius: 20px; height: 12px; overflow: hidden; margin: 12px 0; }
+  .progress-bar .fill { height: 100%; background: #a8d8ea; border-radius: 20px; transition: width .3s; }
+
+  .log { font-family: monospace; font-size: 0.78rem; color: #8bc34a; background: #0a0a1a;
+         border-radius: 6px; padding: 10px; max-height: 140px; overflow-y: auto; white-space: pre-wrap; }
+
+  .corner-dot { position: absolute; width: 16px; height: 16px; border-radius: 50%;
+                background: #ffeb3b; border: 2px solid #fff; transform: translate(-50%,-50%);
+                pointer-events: none; z-index: 10; }
+  .corner-label { position: absolute; font-size: 10px; color: #ffeb3b; font-weight: bold;
+                  transform: translate(6px, -18px); pointer-events: none; z-index: 10; }
+
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
+  .badge.pig { background: #f39c12; color: #000; }
+
+  .style-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .style-card { border: 2px solid #334; border-radius: 8px; padding: 10px 14px; cursor: pointer;
+                transition: border-color .2s; }
+  .style-card:hover { border-color: #666; }
+  .style-card.selected { border-color: #a8d8ea; background: #0f3460; }
+  .style-card .style-name { font-weight: 600; font-size: 0.9rem; color: #a8d8ea; }
+  .style-card .style-desc { font-size: 0.75rem; color: #888; margin-top: 2px; }
+
+  #section-download a { display: inline-block; background: #4caf50; color: #fff;
+    border-radius: 8px; padding: 10px 24px; text-decoration: none; font-weight: 700; margin-top: 8px; }
+  #section-download a:hover { background: #66bb6a; }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>🎯 Petanque Overlay</h1>
+  <p class="subtitle">สร้างวิดีโอ overlay ตำแหน่ง/ระยะลูกเปตองอัตโนมัติ</p>
+
+  <div class="stepper">
+    <div class="step active" id="step-label-1">1. อัปโหลด</div>
+    <div class="step" id="step-label-2">2. Calibrate</div>
+    <div class="step" id="step-label-3">3. ตรวจจับลูก</div>
+    <div class="step" id="step-label-4">4. กำหนดทีม</div>
+    <div class="step" id="step-label-5">5. ประมวลผล</div>
+  </div>
+
+  <!-- Step 1: Upload -->
+  <div class="panel" id="section-upload">
+    <h2>Step 1 — อัปโหลดวิดีโอ</h2>
+    <input type="file" id="input-video" accept="video/*">
+    <div style="margin-top:12px;">
+      <button class="primary" id="btn-upload" disabled>อัปโหลด</button>
+    </div>
+    <div id="upload-msg" style="margin-top:10px;font-size:0.85rem;color:#aaa;"></div>
+  </div>
+
+  <!-- Step 2: Calibration -->
+  <div class="panel hidden" id="section-calib">
+    <h2>Step 2 — กำหนดขอบสนาม (Calibration)</h2>
+    <p style="font-size:0.82rem;color:#aaa;margin-bottom:12px;">
+      คลิก 4 จุดมุมสนามบนภาพตามลำดับ: <strong>บนซ้าย → บนขวา → ล่างขวา → ล่างซ้าย</strong><br>
+      ถ้าคลิกผิดกด "ล้าง" แล้วเริ่มใหม่
+    </p>
+    <div class="canvas-wrap">
+      <canvas id="canvas-calib"></canvas>
+    </div>
+    <div class="hint" id="calib-hint">คลิกจุดที่ 1/4 (บนซ้าย)</div>
+    <div class="row" style="margin-top:16px;">
+      <label>ความกว้างสนาม (ม.)</label>
+      <input type="number" id="court-w" value="4" min="1" max="20" step="0.5">
+      <label>ความยาวสนาม (ม.)</label>
+      <input type="number" id="court-h" value="6" min="1" max="30" step="0.5">
+    </div>
+    <div style="display:flex;gap:10px;margin-top:8px;">
+      <button id="btn-calib-reset" class="danger">ล้าง</button>
+      <button id="btn-calib-confirm" class="primary" disabled>ยืนยัน Calibration</button>
+    </div>
+    <div id="calib-msg" style="margin-top:8px;font-size:0.85rem;color:#aaa;"></div>
+  </div>
+
+  <!-- Step 3: Detect -->
+  <div class="panel hidden" id="section-detect">
+    <h2>Step 3 — ตรวจจับลูกเปตอง</h2>
+    <p style="font-size:0.82rem;color:#aaa;margin-bottom:12px;">
+      ระบบจะรัน detection บนเฟรมแรกๆ เพื่อหาตำแหน่งลูกทั้งหมด<br>
+      ถ้าตรวจจับได้ไม่ครบ ลองปรับพารามิเตอร์แล้วรันใหม่
+    </p>
+    <div class="row">
+      <label>Warmup frames</label>
+      <input type="number" id="warmup-frames" value="15" min="5" max="60" step="5">
+    </div>
+    <div class="row">
+      <label style="align-self:flex-start;padding-top:6px;">Advanced</label>
+      <div>
+        <div class="row">
+          <span style="font-size:0.8rem;color:#888;min-width:120px;">Min radius (px)</span>
+          <input type="number" id="det-min-r" value="8" min="3" max="50">
+          <span style="font-size:0.8rem;color:#888;min-width:120px;">Max radius (px)</span>
+          <input type="number" id="det-max-r" value="30" min="10" max="100">
+        </div>
+      </div>
+    </div>
+    <button id="btn-detect" class="primary" style="margin-top:8px;">ตรวจจับลูก</button>
+    <div id="detect-msg" style="margin-top:10px;font-size:0.85rem;color:#aaa;"></div>
+    <div class="canvas-wrap" style="margin-top:12px;">
+      <canvas id="canvas-detect"></canvas>
+    </div>
+  </div>
+
+  <!-- Step 4: Team Assignment -->
+  <div class="panel hidden" id="section-teams">
+    <h2>Step 4 — กำหนดทีมของแต่ละลูก</h2>
+    <p style="font-size:0.82rem;color:#aaa;margin-bottom:12px;">
+      คลิกลูกบนภาพ หรือใช้ปุ่มด้านล่างเพื่อกำหนดทีม แดง / น้ำเงิน<br>
+      ลูกหมู (PIG) ไม่ต้องกำหนดทีม
+    </p>
+    <div class="canvas-wrap">
+      <canvas id="canvas-teams"></canvas>
+    </div>
+    <div class="team-grid" id="team-grid"></div>
+    <div style="margin-top:16px;">
+      <h3 style="font-size:0.9rem;margin-bottom:10px;color:#a8d8ea;">เลือกสไตล์ Scoreboard</h3>
+      <div class="style-grid">
+        <div class="style-card selected" data-style="A">
+          <div class="style-name">A — Full Table</div>
+          <div class="style-desc">ตารางอันดับ+ระยะ มุมซ้ายบน (default)</div>
+        </div>
+        <div class="style-card" data-style="B">
+          <div class="style-name">B — VS Card</div>
+          <div class="style-desc">สกอร์การ์ด RED vs BLUE กลางบน</div>
+        </div>
+        <div class="style-card" data-style="C">
+          <div class="style-name">C — Lower Third</div>
+          <div class="style-desc">แถบสรุปด้านล่างจอ สไตล์ broadcast</div>
+        </div>
+        <div class="style-card" data-style="D">
+          <div class="style-name">D — Bar Chart</div>
+          <div class="style-desc">แท่งกราฟระยะ มุมขวาบน</div>
+        </div>
+      </div>
+    </div>
+    <button id="btn-run" class="primary" style="margin-top:20px;">▶ รัน Pipeline</button>
+  </div>
+
+  <!-- Step 5: Progress + Download -->
+  <div class="panel hidden" id="section-progress">
+    <h2>Step 5 — ประมวลผล</h2>
+    <div class="progress-bar"><div class="fill" id="progress-fill" style="width:0%"></div></div>
+    <div id="progress-label" style="font-size:0.85rem;color:#aaa;margin-bottom:8px;">0%</div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div class="panel hidden" id="section-download">
+    <h2>✅ เสร็จแล้ว!</h2>
+    <div id="summary" style="font-size:0.85rem;color:#aaa;margin-bottom:8px;"></div>
+    <a id="download-link" href="#">ดาวน์โหลดวิดีโอ overlay</a>
+    <div style="margin-top:16px;">
+      <button onclick="location.reload()">เริ่มใหม่</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CORNER_LABELS = ["TL (บนซ้าย)", "TR (บนขวา)", "BR (ล่างขวา)", "BL (ล่างซ้าย)"];
+let calibCorners = [];
+let calibImage = null; // Image object
+let detectImage = null;
+let detectedBalls = [];
+let teamAssignments = {};
+let selectedStyle = "A";
+let currentJobId = null;
+let pollTimer = null;
+
+// ---- helpers ----
+function show(id) { document.getElementById(id).classList.remove("hidden"); }
+function hide(id) { document.getElementById(id).classList.add("hidden"); }
+function setStep(n) {
+  for (let i = 1; i <= 5; i++) {
+    const el = document.getElementById(`step-label-${i}`);
+    el.className = "step" + (i < n ? " done" : i === n ? " active" : "");
+  }
+}
+function log(msg) {
+  const el = document.getElementById("log");
+  el.textContent += msg + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+
+// ---- Step 1: Upload ----
+const inputVideo = document.getElementById("input-video");
+const btnUpload = document.getElementById("btn-upload");
+inputVideo.addEventListener("change", () => {
+  btnUpload.disabled = !inputVideo.files.length;
+});
+
+btnUpload.addEventListener("click", async () => {
+  btnUpload.disabled = true;
+  document.getElementById("upload-msg").textContent = "กำลังอัปโหลด...";
+  const fd = new FormData();
+  fd.append("video", inputVideo.files[0]);
+  try {
+    const res = await fetch("/api/upload", { method: "POST", body: fd });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    document.getElementById("upload-msg").textContent =
+      `อัปโหลดสำเร็จ: ${data.frame_w}×${data.frame_h} px, ${data.total_frames} เฟรม, ${data.fps.toFixed(1)} fps`;
+    calibImage = new Image();
+    calibImage.onload = () => initCalibCanvas(calibImage, data.frame_w, data.frame_h);
+    calibImage.src = "data:image/jpeg;base64," + data.frame_b64;
+    show("section-calib");
+    setStep(2);
+  } catch (e) {
+    document.getElementById("upload-msg").textContent = "❌ " + e.message;
+    btnUpload.disabled = false;
+  }
+});
+
+// ---- Step 2: Calibration ----
+let calibCanvas, calibCtx, calibScale;
+function initCalibCanvas(img, fw, fh) {
+  calibCanvas = document.getElementById("canvas-calib");
+  const maxW = Math.min(900, window.innerWidth - 64);
+  calibScale = maxW / fw;
+  calibCanvas.width = Math.round(fw * calibScale);
+  calibCanvas.height = Math.round(fh * calibScale);
+  calibCtx = calibCanvas.getContext("2d");
+  drawCalibCanvas();
+  calibCanvas.addEventListener("click", onCalibClick);
+}
+
+function drawCalibCanvas() {
+  if (!calibCtx || !calibImage) return;
+  calibCtx.drawImage(calibImage, 0, 0, calibCanvas.width, calibCanvas.height);
+  calibCorners.forEach((pt, i) => {
+    const x = pt[0] * calibScale, y = pt[1] * calibScale;
+    calibCtx.beginPath();
+    calibCtx.arc(x, y, 8, 0, Math.PI * 2);
+    calibCtx.fillStyle = "#ffeb3b";
+    calibCtx.fill();
+    calibCtx.strokeStyle = "#fff";
+    calibCtx.lineWidth = 2;
+    calibCtx.stroke();
+    calibCtx.fillStyle = "#ffeb3b";
+    calibCtx.font = "bold 12px system-ui";
+    calibCtx.fillText(CORNER_LABELS[i], x + 10, y - 6);
+  });
+  if (calibCorners.length === 4) {
+    calibCtx.beginPath();
+    calibCtx.moveTo(calibCorners[0][0] * calibScale, calibCorners[0][1] * calibScale);
+    for (let i = 1; i <= 4; i++) {
+      const c = calibCorners[i % 4];
+      calibCtx.lineTo(c[0] * calibScale, c[1] * calibScale);
+    }
+    calibCtx.strokeStyle = "rgba(255,235,59,0.5)";
+    calibCtx.lineWidth = 1.5;
+    calibCtx.stroke();
+  }
+}
+
+function onCalibClick(e) {
+  if (calibCorners.length >= 4) return;
+  const rect = calibCanvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / calibScale;
+  const y = (e.clientY - rect.top) / calibScale;
+  calibCorners.push([Math.round(x), Math.round(y)]);
+  const hint = document.getElementById("calib-hint");
+  if (calibCorners.length < 4) {
+    hint.textContent = `คลิกจุดที่ ${calibCorners.length + 1}/4 (${CORNER_LABELS[calibCorners.length]})`;
+  } else {
+    hint.textContent = "ครบ 4 จุดแล้ว กด 'ยืนยัน Calibration' หรือ 'ล้าง' ถ้าต้องการเริ่มใหม่";
+    document.getElementById("btn-calib-confirm").disabled = false;
+  }
+  drawCalibCanvas();
+}
+
+document.getElementById("btn-calib-reset").addEventListener("click", () => {
+  calibCorners = [];
+  document.getElementById("btn-calib-confirm").disabled = true;
+  document.getElementById("calib-hint").textContent = "คลิกจุดที่ 1/4 (บนซ้าย)";
+  document.getElementById("calib-msg").textContent = "";
+  drawCalibCanvas();
+});
+
+document.getElementById("btn-calib-confirm").addEventListener("click", async () => {
+  const cw = parseFloat(document.getElementById("court-w").value);
+  const ch = parseFloat(document.getElementById("court-h").value);
+  const msg = document.getElementById("calib-msg");
+  msg.textContent = "กำลังตรวจสอบ...";
+  const res = await fetch("/api/set-calibration", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ corners: calibCorners, court_width_m: cw, court_height_m: ch }),
+  });
+  const data = await res.json();
+  if (data.error) { msg.textContent = "❌ " + data.error; return; }
+  msg.textContent = `✅ Calibration OK (สนาม ${cw}×${ch} ม.)`;
+  show("section-detect");
+  setStep(3);
+});
+
+// ---- Step 3: Detect ----
+let detectCanvas, detectCtx, detectScale;
+document.getElementById("btn-detect").addEventListener("click", async () => {
+  const btn = document.getElementById("btn-detect");
+  const msg = document.getElementById("detect-msg");
+  btn.disabled = true;
+  msg.textContent = "กำลังตรวจจับ...";
+  const res = await fetch("/api/detect-tracks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      warmup_frames: parseInt(document.getElementById("warmup-frames").value),
+      detector_kwargs: {
+        ball_min_radius: parseInt(document.getElementById("det-min-r").value),
+        ball_max_radius: parseInt(document.getElementById("det-max-r").value),
+      },
+    }),
+  });
+  const data = await res.json();
+  btn.disabled = false;
+  if (data.error) { msg.textContent = "❌ " + data.error; return; }
+  msg.textContent = `พบลูกเปตอง ${data.balls.length} ลูก` + (data.pig_found ? " + หมู 1 ลูก" : " (ไม่พบหมู)");
+  detectedBalls = data.balls;
+
+  if (data.frame_b64) {
+    detectImage = new Image();
+    detectImage.onload = () => {
+      initDetectCanvas(detectImage);
+    };
+    detectImage.src = "data:image/jpeg;base64," + data.frame_b64;
+  }
+
+  buildTeamGrid();
+  show("section-teams");
+  setStep(4);
+});
+
+function initDetectCanvas(img) {
+  detectCanvas = document.getElementById("canvas-detect");
+  const maxW = Math.min(900, window.innerWidth - 64);
+  detectScale = maxW / img.naturalWidth;
+  detectCanvas.width = Math.round(img.naturalWidth * detectScale);
+  detectCanvas.height = Math.round(img.naturalHeight * detectScale);
+  detectCtx = detectCanvas.getContext("2d");
+  drawDetectCanvas();
+  detectCanvas.addEventListener("click", onDetectClick);
+}
+
+function drawDetectCanvas() {
+  if (!detectCtx || !detectImage) return;
+  detectCtx.drawImage(detectImage, 0, 0, detectCanvas.width, detectCanvas.height);
+}
+
+function onDetectClick(e) {
+  if (!detectedBalls.length) return;
+  const rect = detectCanvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / detectScale;
+  const y = (e.clientY - rect.top) / detectScale;
+  // หาลูกที่ใกล้ที่สุด
+  let best = null, bestDist = Infinity;
+  detectedBalls.forEach(b => {
+    const d = Math.hypot(b.x - x, b.y - y);
+    if (d < bestDist && d < b.radius * 2.5) { best = b; bestDist = d; }
+  });
+  if (!best) return;
+  const cur = teamAssignments[best.track_id];
+  teamAssignments[best.track_id] = cur === "red" ? "blue" : cur === "blue" ? null : "red";
+  updateTeamGrid();
+  drawTeamsCanvas();
+}
+
+// ---- Step 4: Team assignment ----
+let teamsCanvas, teamsCtx, teamsScale;
+function buildTeamGrid() {
+  const grid = document.getElementById("team-grid");
+  grid.innerHTML = "";
+  detectedBalls.forEach(b => {
+    const card = document.createElement("div");
+    card.className = "ball-card";
+    card.id = `ball-card-${b.track_id}`;
+    card.innerHTML = `
+      <div class="ball-id">ลูก #${b.track_id} (${Math.round(b.x)},${Math.round(b.y)})</div>
+      <div class="team-btns">
+        <button onclick="setTeam(${b.track_id},'red')">🔴 RED</button>
+        <button onclick="setTeam(${b.track_id},'blue')">🔵 BLUE</button>
+        <button onclick="setTeam(${b.track_id},null)" style="font-size:0.75rem;color:#aaa">✕</button>
+      </div>`;
+    grid.appendChild(card);
+  });
+  // init teams canvas ถ้า detect canvas มีรูปแล้ว
+  setTimeout(() => {
+    if (detectImage) initTeamsCanvas();
+  }, 100);
+}
+
+function initTeamsCanvas() {
+  teamsCanvas = document.getElementById("canvas-teams");
+  const maxW = Math.min(900, window.innerWidth - 64);
+  teamsScale = maxW / detectImage.naturalWidth;
+  teamsCanvas.width = Math.round(detectImage.naturalWidth * teamsScale);
+  teamsCanvas.height = Math.round(detectImage.naturalHeight * teamsScale);
+  teamsCtx = teamsCanvas.getContext("2d");
+  drawTeamsCanvas();
+  teamsCanvas.addEventListener("click", onTeamCanvasClick);
+}
+
+function drawTeamsCanvas() {
+  if (!teamsCtx || !detectImage) return;
+  teamsCtx.drawImage(detectImage, 0, 0, teamsCanvas.width, teamsCanvas.height);
+  detectedBalls.forEach(b => {
+    const x = b.x * teamsScale, y = b.y * teamsScale, r = b.radius * teamsScale;
+    const team = teamAssignments[b.track_id];
+    const color = team === "red" ? "#eb3b5a" : team === "blue" ? "#2d98da" : "#aaa";
+    teamsCtx.beginPath();
+    teamsCtx.arc(x, y, r + 6, 0, Math.PI * 2);
+    teamsCtx.strokeStyle = color;
+    teamsCtx.lineWidth = 3;
+    teamsCtx.stroke();
+    teamsCtx.fillStyle = color;
+    teamsCtx.font = "bold 13px system-ui";
+    teamsCtx.textAlign = "center";
+    teamsCtx.fillText(`#${b.track_id}`, x, y - r - 10);
+  });
+}
+
+function onTeamCanvasClick(e) {
+  if (!detectedBalls.length) return;
+  const rect = teamsCanvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) / teamsScale;
+  const y = (e.clientY - rect.top) / teamsScale;
+  let best = null, bestDist = Infinity;
+  detectedBalls.forEach(b => {
+    const d = Math.hypot(b.x - x, b.y - y);
+    if (d < bestDist && d < b.radius * 2.5) { best = b; bestDist = d; }
+  });
+  if (!best) return;
+  const cur = teamAssignments[best.track_id];
+  teamAssignments[best.track_id] = cur === "red" ? "blue" : cur === "blue" ? null : "red";
+  updateTeamGrid();
+  drawTeamsCanvas();
+}
+
+function setTeam(trackId, team) {
+  teamAssignments[trackId] = team;
+  updateTeamGrid();
+  drawTeamsCanvas();
+}
+
+function updateTeamGrid() {
+  detectedBalls.forEach(b => {
+    const card = document.getElementById(`ball-card-${b.track_id}`);
+    if (!card) return;
+    const btns = card.querySelectorAll(".team-btns button");
+    btns[0].className = teamAssignments[b.track_id] === "red"  ? "sel-red"  : "";
+    btns[1].className = teamAssignments[b.track_id] === "blue" ? "sel-blue" : "";
+  });
+}
+
+// Scoreboard style selection
+document.querySelectorAll(".style-card").forEach(card => {
+  card.addEventListener("click", () => {
+    document.querySelectorAll(".style-card").forEach(c => c.classList.remove("selected"));
+    card.classList.add("selected");
+    selectedStyle = card.dataset.style;
+  });
+});
+
+// ---- Step 5: Run pipeline ----
+document.getElementById("btn-run").addEventListener("click", async () => {
+  document.getElementById("btn-run").disabled = true;
+  show("section-progress");
+  setStep(5);
+
+  const res = await fetch("/api/run-pipeline", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      team_assignments: teamAssignments,
+      scoreboard_style: selectedStyle,
+      detector_kwargs: {
+        ball_min_radius: parseInt(document.getElementById("det-min-r").value),
+        ball_max_radius: parseInt(document.getElementById("det-max-r").value),
+      },
+    }),
+  });
+  const data = await res.json();
+  if (data.error) {
+    log("❌ " + data.error);
+    return;
+  }
+  currentJobId = data.job_id;
+  log(`เริ่มประมวลผล (job: ${currentJobId})`);
+  pollTimer = setInterval(pollJob, 1500);
+});
+
+async function pollJob() {
+  if (!currentJobId) return;
+  const res = await fetch(`/api/job-status/${currentJobId}`);
+  const data = await res.json();
+  const fill = document.getElementById("progress-fill");
+  const label = document.getElementById("progress-label");
+  fill.style.width = data.progress + "%";
+  label.textContent = data.progress + "%";
+  if (data.status === "done") {
+    clearInterval(pollTimer);
+    log("✅ ประมวลผลเสร็จ!");
+    if (data.summary) {
+      log(`  เฟรม: ${data.summary.frames_processed}`);
+      log(`  เวลา: ${data.summary.elapsed_seconds?.toFixed(1)} วินาที`);
+      log(`  ความเร็ว: ${data.summary.avg_fps_processing?.toFixed(1)} fps`);
+    }
+    document.getElementById("download-link").href = `/api/download/${currentJobId}`;
+    const sumEl = document.getElementById("summary");
+    if (data.summary) {
+      sumEl.textContent = `ประมวลผล ${data.summary.frames_processed} เฟรม ใช้เวลา ${data.summary.elapsed_seconds?.toFixed(1)} วินาที (${data.summary.avg_fps_processing?.toFixed(1)} fps)`;
+    }
+    show("section-download");
+  } else if (data.status === "error") {
+    clearInterval(pollTimer);
+    log("❌ เกิดข้อผิดพลาด: " + data.error);
+  }
+}
+</script>
+</body>
+</html>
