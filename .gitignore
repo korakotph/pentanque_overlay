@@ -1,0 +1,25 @@
+# วิดีโอดาวน์โหลดจาก YouTube (ใหญ่เกินไปสำหรับ git)
+assets/yt_*.mp4
+assets/yt_*.m4a
+assets/yt_*.webm
+
+# วิดีโอ output และ debug ที่สร้างขึ้นระหว่าง test (regenerate ได้)
+assets/test_JAJY6*.mp4
+assets/test_NDt*.mp4
+assets/snap*.jpg
+assets/snap2*.jpg
+assets/detect_*.jpg
+assets/grid_*.jpg
+assets/frame_*.jpg
+assets/debug_*.jpg
+assets/debug_*.png
+
+# ยังคง track:
+# assets/synthetic_petanque.mp4   -- วิดีโอจำลองสำหรับ unit test
+# assets/test_pig_leaves.mp4      -- วิดีโอทดสอบบั๊กหมูออกนอกสนาม
+# assets/output_overlay.mp4       -- ตัวอย่าง output
+# assets/ground_truth.json        -- ground truth สำหรับ calibration test
+
+__pycache__/
+*.pyc
+*.pyo
