@@ -77,6 +77,12 @@
   #section-download a:hover { background: #66bb6a; }
 
   .hidden { display: none !important; }
+
+  .tab-row { display: flex; gap: 8px; margin-bottom: 4px; }
+  .tab { background: transparent; border: 1px solid #334; color: #888; border-radius: 8px;
+         padding: 7px 18px; font-size: 0.85rem; cursor: pointer; transition: all .15s; }
+  .tab.active { background: #0f3460; border-color: #a8d8ea; color: #a8d8ea; }
+  .tab:hover:not(.active) { border-color: #555; color: #ccc; }
 </style>
 </head>
 <body>
@@ -95,10 +101,30 @@
   <!-- Step 1: Upload -->
   <div class="panel" id="section-upload">
     <h2>Step 1 — อัปโหลดวิดีโอ</h2>
-    <input type="file" id="input-video" accept="video/*">
-    <div style="margin-top:12px;">
-      <button class="primary" id="btn-upload" disabled>อัปโหลด</button>
+
+    <div class="tab-row">
+      <button class="tab active" id="tab-file" onclick="switchTab('file')">📁 ไฟล์จากเครื่อง</button>
+      <button class="tab" id="tab-yt" onclick="switchTab('yt')">▶ YouTube URL</button>
     </div>
+
+    <div id="pane-file">
+      <input type="file" id="input-video" accept="video/*" style="margin-top:12px;">
+      <div style="margin-top:12px;">
+        <button class="primary" id="btn-upload" disabled>อัปโหลด</button>
+      </div>
+    </div>
+
+    <div id="pane-yt" class="hidden">
+      <div style="margin-top:12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="input-yt-url" placeholder="https://www.youtube.com/watch?v=..."
+               style="flex:1;min-width:260px;background:#0f3460;border:1px solid #334;color:#eee;border-radius:6px;padding:8px 12px;font-size:0.9rem;">
+        <button class="primary" id="btn-yt-load">ดาวน์โหลด</button>
+      </div>
+      <div style="margin-top:6px;font-size:0.78rem;color:#666;">
+        รองรับ youtube.com และ youtu.be — วิดีโอจะถูก download ลง server ก่อน (จำกัด 720p)
+      </div>
+    </div>
+
     <div id="upload-msg" style="margin-top:10px;font-size:0.85rem;color:#aaa;"></div>
   </div>
 
@@ -235,6 +261,24 @@ function log(msg) {
 }
 
 // ---- Step 1: Upload ----
+function switchTab(t) {
+  document.getElementById("pane-file").classList.toggle("hidden", t !== "file");
+  document.getElementById("pane-yt").classList.toggle("hidden", t !== "yt");
+  document.getElementById("tab-file").classList.toggle("active", t === "file");
+  document.getElementById("tab-yt").classList.toggle("active", t === "yt");
+}
+
+function onUploadSuccess(data) {
+  let msg = `${data.frame_w}×${data.frame_h} px, ${data.total_frames} เฟรม, ${data.fps.toFixed(1)} fps`;
+  if (data.yt_title) msg = `"${data.yt_title}" — ` + msg;
+  document.getElementById("upload-msg").textContent = "✅ " + msg;
+  calibImage = new Image();
+  calibImage.onload = () => initCalibCanvas(calibImage, data.frame_w, data.frame_h);
+  calibImage.src = "data:image/jpeg;base64," + data.frame_b64;
+  show("section-calib");
+  setStep(2);
+}
+
 const inputVideo = document.getElementById("input-video");
 const btnUpload = document.getElementById("btn-upload");
 inputVideo.addEventListener("change", () => {
@@ -250,16 +294,34 @@ btnUpload.addEventListener("click", async () => {
     const res = await fetch("/api/upload", { method: "POST", body: fd });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
-    document.getElementById("upload-msg").textContent =
-      `อัปโหลดสำเร็จ: ${data.frame_w}×${data.frame_h} px, ${data.total_frames} เฟรม, ${data.fps.toFixed(1)} fps`;
-    calibImage = new Image();
-    calibImage.onload = () => initCalibCanvas(calibImage, data.frame_w, data.frame_h);
-    calibImage.src = "data:image/jpeg;base64," + data.frame_b64;
-    show("section-calib");
-    setStep(2);
+    onUploadSuccess(data);
   } catch (e) {
     document.getElementById("upload-msg").textContent = "❌ " + e.message;
     btnUpload.disabled = false;
+  }
+});
+
+// YouTube download
+document.getElementById("btn-yt-load").addEventListener("click", async () => {
+  const url = document.getElementById("input-yt-url").value.trim();
+  const msg = document.getElementById("upload-msg");
+  if (!url) { msg.textContent = "❌ กรุณาวาง YouTube URL"; return; }
+  const btn = document.getElementById("btn-yt-load");
+  btn.disabled = true;
+  msg.textContent = "⏳ กำลังดาวน์โหลดจาก YouTube... (อาจใช้เวลาสักครู่)";
+  try {
+    const res = await fetch("/api/upload-youtube", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    onUploadSuccess(data);
+  } catch (e) {
+    msg.textContent = "❌ " + e.message;
+  } finally {
+    btn.disabled = false;
   }
 });
 

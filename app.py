@@ -1,7 +1,7 @@
 """
 app.py
 Flask Web UI สำหรับ petanque overlay workflow:
-  1. อัปโหลดวิดีโอ
+  1. อัปโหลดวิดีโอ (ไฟล์ หรือ YouTube URL)
   2. คลิกกำหนด 4 จุดมุมสนาม (calibration)
   3. ระบุขนาดสนามจริง (กว้าง x ยาว เมตร)
   4. ดูลูกที่ตรวจจับได้ แล้วคลิกกำหนดทีม (แดง/น้ำเงิน)
@@ -9,7 +9,7 @@ Flask Web UI สำหรับ petanque overlay workflow:
   6. รัน pipeline แล้วดาวน์โหลดวิดีโอผลลัพธ์
 
 วิธีรัน:
-    pip install flask opencv-python numpy --break-system-packages
+    pip install flask opencv-python numpy yt-dlp --break-system-packages
     python3 app.py
     เปิด http://localhost:5000
 """
@@ -20,10 +20,12 @@ import base64
 import tempfile
 import threading
 import uuid
+import re
 from typing import Optional
 
 import cv2
 import numpy as np
+import yt_dlp
 from flask import Flask, request, jsonify, render_template, send_file, session
 
 from calibration import Calibrator
@@ -51,6 +53,28 @@ def _frame_to_b64(frame: np.ndarray, quality: int = 85) -> str:
     """แปลง BGR frame เป็น base64 JPEG string สำหรับส่งไป frontend"""
     _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, quality])
     return base64.b64encode(buf).decode("utf-8")
+
+
+def _is_youtube_url(url: str) -> bool:
+    return bool(re.search(r'(youtube\.com/watch|youtu\.be/|youtube\.com/shorts)', url))
+
+
+def _download_youtube(url: str, output_path: str) -> dict:
+    """ดาวน์โหลด YouTube video ด้วย yt-dlp คืน dict ข้อมูลวิดีโอ (title, duration ฯลฯ)"""
+    ydl_opts = {
+        "format": "bestvideo[ext=mp4][height<=720]+bestaudio[ext=m4a]/best[ext=mp4][height<=720]/best[height<=720]",
+        "outtmpl": output_path,
+        "merge_output_format": "mp4",
+        "quiet": True,
+        "no_warnings": True,
+    }
+    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+    return {
+        "title": info.get("title", ""),
+        "duration": info.get("duration", 0),
+        "uploader": info.get("uploader", ""),
+    }
 
 
 def _read_first_frame(video_path: str) -> Optional[np.ndarray]:
@@ -103,6 +127,61 @@ def upload_video():
         "frame_h": h,
         "fps": fps,
         "total_frames": total,
+    })
+
+
+@app.route("/api/upload-youtube", methods=["POST"])
+def upload_youtube():
+    """รับ YouTube URL ดาวน์โหลดวิดีโอ แล้วคืน frame แรกเหมือน /api/upload"""
+    sid = session.get("sid", str(uuid.uuid4()))
+    session["sid"] = sid
+
+    data = request.get_json()
+    url = (data or {}).get("url", "").strip()
+    if not url:
+        return jsonify({"error": "กรุณาระบุ URL"}), 400
+    if not _is_youtube_url(url):
+        return jsonify({"error": "URL ไม่ใช่ YouTube (รองรับเฉพาะ youtube.com และ youtu.be)"}), 400
+
+    video_path = os.path.join(UPLOAD_DIR, f"{sid}_input.mp4")
+
+    try:
+        yt_info = _download_youtube(url, video_path)
+    except Exception as e:
+        return jsonify({"error": f"ดาวน์โหลดไม่สำเร็จ: {e}"}), 500
+
+    # yt-dlp อาจเติม extension ซ้ำ เช่น sid_input.mp4.mp4
+    if not os.path.exists(video_path):
+        alt = video_path + ".mp4"
+        if os.path.exists(alt):
+            os.rename(alt, video_path)
+        else:
+            return jsonify({"error": "ไม่พบไฟล์หลังดาวน์โหลด"}), 500
+
+    frame = _read_first_frame(video_path)
+    if frame is None:
+        return jsonify({"error": "เปิดวิดีโอที่ดาวน์โหลดไม่ได้"}), 400
+
+    cap = cv2.VideoCapture(video_path)
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    cap.release()
+
+    state = _get_state(sid)
+    state["video_path"] = video_path
+    state["frame_w"] = w
+    state["frame_h"] = h
+
+    return jsonify({
+        "frame_b64": _frame_to_b64(frame),
+        "frame_w": w,
+        "frame_h": h,
+        "fps": fps,
+        "total_frames": total,
+        "yt_title": yt_info["title"],
+        "yt_duration": yt_info["duration"],
     })
 
 
