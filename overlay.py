@@ -41,7 +41,8 @@ TEAM_COLORS = {
 def draw_overlay(frame_bgr, tracks: List[Track], distances: List[BallDistance],
                   pig_detected: bool = True,
                   team_scores: Optional[List[TeamScore]] = None,
-                  show_leaderboard: bool = True) -> np.ndarray:
+                  show_leaderboard: bool = True,
+                  scoreboard_style: str = "A") -> np.ndarray:
     """
     frame_bgr: เฟรมต้นฉบับ (จะถูกคัดลอกก่อนวาด ไม่แก้ของเดิม)
     tracks: track ทั้งหมดที่ confirmed (ลูกเปตอง+หมู) ในเฟรมนี้ — รองรับได้ถึง 12 ลูก
@@ -92,7 +93,14 @@ def draw_overlay(frame_bgr, tracks: List[Track], distances: List[BallDistance],
     if not pig_detected:
         _draw_pig_warning(vis)
     elif show_leaderboard and distances:
-        _draw_leaderboard(vis, distances, len(ball_tracks), team_scores)
+        if scoreboard_style == "B":
+            _draw_scoreboard_b_vs_card(vis, team_scores)
+        elif scoreboard_style == "C":
+            _draw_scoreboard_c_lower_third(vis, team_scores, distances)
+        elif scoreboard_style == "D":
+            _draw_scoreboard_d_bar_chart(vis, distances)
+        else:  # default "A"
+            _draw_leaderboard(vis, distances, len(ball_tracks), team_scores)
 
     return vis
 
@@ -195,6 +203,107 @@ def _draw_label(img, anchor_xy, text, color_bgr, offset_y=0, scale=0.5):
     cv2.addWeighted(overlay, 0.55, img, 0.45, 0, dst=img)
 
     cv2.putText(img, text, (x - tw // 2, y), font, scale, color_bgr, thickness, cv2.LINE_AA)
+
+
+def _draw_scoreboard_b_vs_card(img, team_scores: Optional[List[TeamScore]]):
+    """Variant B: VS card กลางบนจอ สไตล์ broadcast กีฬา"""
+    if not team_scores:
+        return
+    red = next((s for s in team_scores if s.team == "red"), None)
+    blue = next((s for s in team_scores if s.team == "blue"), None)
+    if not red or not blue:
+        return
+
+    w = img.shape[1]
+    card_w, card_h = 280, 56
+    x0 = (w - card_w) // 2
+    y0 = 14
+
+    overlay = img.copy()
+    cv2.rectangle(overlay, (x0, y0), (x0 + card_w, y0 + card_h), (15, 15, 15), -1)
+    cv2.addWeighted(overlay, 0.75, img, 0.25, 0, dst=img)
+
+    cv2.rectangle(img, (x0, y0), (x0 + 10, y0 + card_h), COLOR_RED_TEAM, -1)
+    cv2.rectangle(img, (x0 + card_w - 10, y0), (x0 + card_w, y0 + card_h), COLOR_BLUE_TEAM, -1)
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(img, "RED",  (x0 + 20, y0 + 24), font, 0.55, COLOR_RED_TEAM,  2, cv2.LINE_AA)
+    cv2.putText(img, "BLUE", (x0 + card_w - 85, y0 + 24), font, 0.55, COLOR_BLUE_TEAM, 2, cv2.LINE_AA)
+
+    cv2.putText(img, str(red.points),  (x0 + 105, y0 + 44), font, 0.9, COLOR_RED_TEAM,  2, cv2.LINE_AA)
+    cv2.putText(img, "-",               (x0 + card_w // 2 - 6, y0 + 42), font, 0.7, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.putText(img, str(blue.points), (x0 + 155, y0 + 44), font, 0.9, COLOR_BLUE_TEAM, 2, cv2.LINE_AA)
+
+    closest_text = f"closest: {min(red.closest_distance_m, blue.closest_distance_m):.2f}m"
+    cv2.putText(img, closest_text, (x0 + 20, y0 + card_h + 16), font, 0.35, (210, 210, 210), 1, cv2.LINE_AA)
+
+
+def _draw_scoreboard_c_lower_third(img, team_scores: Optional[List[TeamScore]],
+                                    distances: List[BallDistance]):
+    """Variant C: แถบ lower-third ด้านล่างจอ สไตล์รายการโทรทัศน์"""
+    if not team_scores:
+        return
+    red = next((s for s in team_scores if s.team == "red"), None)
+    blue = next((s for s in team_scores if s.team == "blue"), None)
+    if not red or not blue:
+        return
+
+    h, w = img.shape[:2]
+    bar_h = 64
+    y0 = h - bar_h
+
+    overlay = img.copy()
+    cv2.rectangle(overlay, (0, y0), (w, h), (10, 10, 10), -1)
+    cv2.addWeighted(overlay, 0.8, img, 0.2, 0, dst=img)
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.rectangle(img, (0, y0), (220, h), COLOR_RED_TEAM, -1)
+    cv2.putText(img, "RED",         (16, y0 + 26), font, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.putText(img, f"{red.points} pts", (16, y0 + 50), font, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+
+    cv2.rectangle(img, (w - 220, y0), (w, h), COLOR_BLUE_TEAM, -1)
+    cv2.putText(img, "BLUE",         (w - 205, y0 + 26), font, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.putText(img, f"{blue.points} pts", (w - 205, y0 + 50), font, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+
+    sorted_d = sorted(distances, key=lambda d: d.rank)[:6]
+    mid_text = "   ".join(
+        f"#{d.rank}{(d.team[0].upper() if d.team else '-')}" for d in sorted_d
+    )
+    (tw, _), _ = cv2.getTextSize(mid_text, font, 0.5, 1)
+    cv2.putText(img, mid_text, (w // 2 - tw // 2, y0 + 38), font, 0.5, (230, 230, 230), 1, cv2.LINE_AA)
+
+
+def _draw_scoreboard_d_bar_chart(img, distances: List[BallDistance]):
+    """Variant D: Bar chart มุมขวาบน ความยาวแท่งแสดงระยะห่าง"""
+    sorted_d = sorted(distances, key=lambda d: d.rank)
+    if not sorted_d:
+        return
+    max_dist = max(d.distance_m for d in sorted_d) or 1.0
+
+    panel_w, pad = 210, 10
+    row_h = 20
+    panel_h = pad * 2 + row_h * len(sorted_d) + 24
+    h, w = img.shape[:2]
+    x0 = w - panel_w - 10
+    y0 = 10
+
+    overlay = img.copy()
+    cv2.rectangle(overlay, (x0, y0), (x0 + panel_w, y0 + panel_h), COLOR_PANEL_BG, -1)
+    cv2.addWeighted(overlay, 0.6, img, 0.4, 0, dst=img)
+
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    cv2.putText(img, "Distance (m)", (x0 + pad, y0 + 16), font, 0.4, (230, 230, 230), 1, cv2.LINE_AA)
+
+    bar_max_w = 90
+    for i, d in enumerate(sorted_d):
+        y = y0 + 24 + i * row_h
+        color = TEAM_COLORS.get(d.team, COLOR_UNASSIGNED)
+        cv2.putText(img, f"#{d.rank}", (x0 + pad, y + 14), font, 0.4, color, 1, cv2.LINE_AA)
+        bar_x0 = x0 + pad + 28
+        bar_len = int(bar_max_w * d.distance_m / max_dist)
+        cv2.rectangle(img, (bar_x0, y + 4), (bar_x0 + bar_len, y + 16), color, -1)
+        cv2.putText(img, f"{d.distance_m:.2f}", (bar_x0 + bar_max_w + 6, y + 14),
+                    font, 0.35, (220, 220, 220), 1, cv2.LINE_AA)
 
 
 if __name__ == "__main__":

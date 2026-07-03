@@ -43,6 +43,7 @@ def run_pipeline(
     tracker_kwargs: Optional[dict] = None,
     team_assignments: Optional[Dict[int, str]] = None,
     progress_every: int = 30,
+    scoreboard_style: str = "A",
 ) -> dict:
     """
     รัน pipeline เต็มรูปแบบบนวิดีโอ แล้วบันทึกผลลัพธ์เป็นไฟล์วิดีโอใหม่
@@ -101,7 +102,8 @@ def run_pipeline(
         team_scores = compute_team_score(distances_result.distances)
         vis = draw_overlay(frame, tracks, distances_result.distances,
                             pig_detected=distances_result.pig_detected,
-                            team_scores=team_scores)
+                            team_scores=team_scores,
+                            scoreboard_style=scoreboard_style)
         writer.write(vis)
 
         frame_idx += 1
